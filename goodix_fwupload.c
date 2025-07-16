@@ -83,19 +83,20 @@ static int goodix_firmware_verify(struct device *dev, const struct firmware *fw)
 	return 0;
 }
 
-static int goodix_enter_upload_mode(struct i2c_client *client)
+static int goodix_enter_upload_mode(struct device *dev, unsigned short addr,
+		struct i2c_adapter *adapter)
 {
 	int tries, error;
 	u8 val;
 
 	tries = 200;
 	do {
-		error = goodix_i2c_write_u8(client,
+		error = goodix_i2c_write_u8(dev, addr, adapter,
 					    GOODIX_REG_MISCTL_SWRST, 0x0c);
 		if (error)
 			return error;
 
-		error = goodix_i2c_read(client,
+		error = goodix_i2c_read(dev, addr, adapter,
 					GOODIX_REG_MISCTL_SWRST, &val, 1);
 		if (error)
 			return error;
@@ -105,81 +106,93 @@ static int goodix_enter_upload_mode(struct i2c_client *client)
 	} while (--tries);
 
 	if (!tries) {
-		dev_err(&client->dev, "Error could not hold ss51 & dsp\n");
+		dev_err(dev, "Error could not hold ss51 & dsp\n");
 		return -EIO;
 	}
 
 	/* DSP_CK and DSP_ALU_CK PowerOn */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_MISCTL_DSP_CTL, 0x00);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_MISCTL_DSP_CTL, 0x00);
 	if (error)
 		return error;
 
 	/* Disable watchdog */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_MISCTL_TMR0_EN, 0x00);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_MISCTL_TMR0_EN, 0x00);
 	if (error)
 		return error;
 
 	/* Clear cache enable */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_MISCTL_CACHE_EN, 0x00);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_MISCTL_CACHE_EN, 0x00);
 	if (error)
 		return error;
 
 	/* Set boot from SRAM */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_MISCTL_BOOTCTL, 0x02);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_MISCTL_BOOTCTL, 0x02);
 	if (error)
 		return error;
 
 	/* Software reboot */
-	error = goodix_i2c_write_u8(client,
-				    GOODIX_REG_MISCTL_CPU_SWRST_PULSE, 0x01);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_MISCTL_CPU_SWRST_PULSE, 0x01);
 	if (error)
 		return error;
 
 	/* Clear control flag */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_MISCTL_BOOTCTL, 0x00);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_MISCTL_BOOTCTL, 0x00);
 	if (error)
 		return error;
 
 	/* Set scramble */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_MISCTL_BOOT_OPT, 0x00);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_MISCTL_BOOT_OPT, 0x00);
 	if (error)
 		return error;
 
 	/* Enable accessing code */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_MISCTL_MEM_CD_EN, 0x01);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_MISCTL_MEM_CD_EN, 0x01);
 	if (error)
 		return error;
 
 	return 0;
 }
 
-static int goodix_start_firmware(struct i2c_client *client)
+static int goodix_start_firmware(struct device *dev, unsigned short addr,
+		struct i2c_adapter *adapter)
 {
 	int error;
 	u8 val;
 
 	/* Init software watchdog */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_SW_WDT, 0xaa);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_SW_WDT, 0xaa);
 	if (error)
 		return error;
 
 	/* Release SS51 & DSP */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_MISCTL_SWRST, 0x00);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_MISCTL_SWRST, 0x00);
 	if (error)
 		return error;
 
-	error = goodix_i2c_read(client, GOODIX_REG_SW_WDT, &val, 1);
+	error = goodix_i2c_read(dev, addr, adapter,
+			GOODIX_REG_SW_WDT, &val, 1);
 	if (error)
 		return error;
 
 	/* The value we've written to SW_WDT should have been cleared now */
 	if (val == 0xaa) {
-		dev_err(&client->dev, "Error SW_WDT reg not cleared on fw startup\n");
+		dev_err(dev, "Error SW_WDT reg not cleared on fw startup\n");
 		return -EIO;
 	}
 
 	/* Re-init software watchdog */
-	error = goodix_i2c_write_u8(client, GOODIX_REG_SW_WDT, 0xaa);
+	error = goodix_i2c_write_u8(dev, addr, adapter,
+			GOODIX_REG_SW_WDT, 0xaa);
 	if (error)
 		return error;
 
@@ -209,47 +222,58 @@ static int goodix_firmware_upload(struct goodix_ts_data *ts)
 	if (error)
 		goto release;
 
-	error = goodix_enter_upload_mode(ts->client);
+	error = goodix_enter_upload_mode(&ts->client->dev, ts->dev_cfg_addr,
+			ts->client->adapter);
 	if (error)
 		goto release;
 
 	/* Select SRAM bank 0 and upload section 1 & 2 */
-	error = goodix_i2c_write_u8(ts->client,
-				    GOODIX_REG_MISCTL_SRAM_BANK, 0x00);
+	error = goodix_i2c_write_u8(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_REG_MISCTL_SRAM_BANK, 0x00);
 	if (error)
 		goto release;
 
 	data = fw->data + GOODIX_FW_HEADER_LENGTH;
-	error = goodix_i2c_write(ts->client, GOODIX_FW_UPLOAD_ADDRESS,
-				 data, 2 * GOODIX_FW_SECTION_LENGTH);
+	error = goodix_i2c_write(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_FW_UPLOAD_ADDRESS,
+				data, 2 * GOODIX_FW_SECTION_LENGTH);
 	if (error)
 		goto release;
 
 	/* Select SRAM bank 1 and upload section 3 & 4 */
-	error = goodix_i2c_write_u8(ts->client,
-				    GOODIX_REG_MISCTL_SRAM_BANK, 0x01);
+	error = goodix_i2c_write_u8(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_REG_MISCTL_SRAM_BANK, 0x01);
 	if (error)
 		goto release;
 
 	data += 2 * GOODIX_FW_SECTION_LENGTH;
-	error = goodix_i2c_write(ts->client, GOODIX_FW_UPLOAD_ADDRESS,
-				 data, 2 * GOODIX_FW_SECTION_LENGTH);
+	error = goodix_i2c_write(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_FW_UPLOAD_ADDRESS,
+				data, 2 * GOODIX_FW_SECTION_LENGTH);
 	if (error)
 		goto release;
 
 	/* Select SRAM bank 2 and upload the DSP firmware */
-	error = goodix_i2c_write_u8(ts->client,
-				    GOODIX_REG_MISCTL_SRAM_BANK, 0x02);
+	error = goodix_i2c_write_u8(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_REG_MISCTL_SRAM_BANK, 0x02);
 	if (error)
 		goto release;
 
 	data += 2 * GOODIX_FW_SECTION_LENGTH;
-	error = goodix_i2c_write(ts->client, GOODIX_FW_UPLOAD_ADDRESS,
-				 data, GOODIX_FW_DSP_LENGTH);
+	error = goodix_i2c_write(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_FW_UPLOAD_ADDRESS,
+				data, GOODIX_FW_DSP_LENGTH);
 	if (error)
 		goto release;
 
-	error = goodix_start_firmware(ts->client);
+	error = goodix_start_firmware(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter);
 	if (error)
 		goto release;
 
@@ -323,7 +347,9 @@ static int goodix_send_main_clock(struct goodix_ts_data *ts)
 	/* The value of all bytes combines must be 0 */
 	ts->main_clk[GOODIX_MAIN_CLK_LEN - 1] = 256 - checksum;
 
-	return goodix_i2c_write(ts->client, GOODIX_REG_MAIN_CLK,
+	return goodix_i2c_write(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_REG_MAIN_CLK,
 				ts->main_clk, GOODIX_MAIN_CLK_LEN);
 }
 
@@ -350,7 +376,9 @@ bool goodix_handle_fw_request(struct goodix_ts_data *ts)
 	int error;
 	u8 val;
 
-	error = goodix_i2c_read(ts->client, GOODIX_REG_REQUEST, &val, 1);
+	error = goodix_i2c_read(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_REG_REQUEST, &val, 1);
 	if (error)
 		return false;
 
@@ -372,8 +400,10 @@ bool goodix_handle_fw_request(struct goodix_ts_data *ts)
 		if (error)
 			return false;
 
-		error = goodix_i2c_write(ts->client, GOODIX_REG_BAK_REF,
-					 ts->bak_ref, ts->bak_ref_len);
+		error = goodix_i2c_write(&ts->client->dev, ts->dev_cfg_addr,
+					ts->client->adapter,
+					GOODIX_REG_BAK_REF,
+					ts->bak_ref, ts->bak_ref_len);
 		if (error)
 			return false;
 
@@ -398,8 +428,9 @@ bool goodix_handle_fw_request(struct goodix_ts_data *ts)
 	}
 
 	/* Ack the request */
-	goodix_i2c_write_u8(ts->client,
-			    GOODIX_REG_REQUEST, GOODIX_RQST_RESPONDED);
+	goodix_i2c_write_u8(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_REG_REQUEST, GOODIX_RQST_RESPONDED);
 	return true;
 }
 
@@ -411,14 +442,18 @@ void goodix_save_bak_ref(struct goodix_ts_data *ts)
 	if (!ts->firmware_name)
 		return;
 
-	error = goodix_i2c_read(ts->client, GOODIX_REG_STATUS, &val, 1);
+	error = goodix_i2c_read(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_REG_STATUS, &val, 1);
 	if (error)
 		return;
 
 	if (!(val & 0x80))
 		return;
 
-	error = goodix_i2c_read(ts->client, GOODIX_REG_BAK_REF,
+	error = goodix_i2c_read(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				GOODIX_REG_BAK_REF,
 				ts->bak_ref, ts->bak_ref_len);
 	if (error) {
 		memset(ts->bak_ref, 0, ts->bak_ref_len);

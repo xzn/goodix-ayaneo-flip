@@ -168,28 +168,30 @@ static const struct dmi_system_id inverted_x_screen[] = {
  * @buf: raw write data buffer.
  * @len: length of the buffer to write
  */
-int goodix_i2c_read(struct i2c_client *client, u16 reg, u8 *buf, int len)
+int goodix_i2c_read(struct device *dev, unsigned short addr,
+		struct i2c_adapter *adapter,
+		u16 reg, u8 *buf, int len)
 {
 	struct i2c_msg msgs[2];
 	__be16 wbuf = cpu_to_be16(reg);
 	int ret;
 
 	msgs[0].flags = 0;
-	msgs[0].addr  = client->addr;
+	msgs[0].addr  = addr;
 	msgs[0].len   = 2;
 	msgs[0].buf   = (u8 *)&wbuf;
 
 	msgs[1].flags = I2C_M_RD;
-	msgs[1].addr  = client->addr;
+	msgs[1].addr  = addr;
 	msgs[1].len   = len;
 	msgs[1].buf   = buf;
 
-	ret = i2c_transfer(client->adapter, msgs, 2);
+	ret = i2c_transfer(adapter, msgs, 2);
 	if (ret >= 0)
 		ret = (ret == ARRAY_SIZE(msgs) ? 0 : -EIO);
 
 	if (ret)
-		dev_err(&client->dev, "Error reading %d bytes from 0x%04x: %d\n",
+		dev_err(dev, "Error reading %d bytes from 0x%04x: %d\n",
 			len, reg, ret);
 	return ret;
 }
@@ -202,7 +204,9 @@ int goodix_i2c_read(struct i2c_client *client, u16 reg, u8 *buf, int len)
  * @buf: raw data buffer to write.
  * @len: length of the buffer to write
  */
-int goodix_i2c_write(struct i2c_client *client, u16 reg, const u8 *buf, int len)
+int goodix_i2c_write(struct device *dev, unsigned short addr,
+		struct i2c_adapter *adapter,
+		u16 reg, const u8 *buf, int len)
 {
 	u8 *addr_buf;
 	struct i2c_msg msg;
@@ -217,25 +221,27 @@ int goodix_i2c_write(struct i2c_client *client, u16 reg, const u8 *buf, int len)
 	memcpy(&addr_buf[2], buf, len);
 
 	msg.flags = 0;
-	msg.addr = client->addr;
+	msg.addr = addr;
 	msg.buf = addr_buf;
 	msg.len = len + 2;
 
-	ret = i2c_transfer(client->adapter, &msg, 1);
+	ret = i2c_transfer(adapter, &msg, 1);
 	if (ret >= 0)
 		ret = (ret == 1 ? 0 : -EIO);
 
 	kfree(addr_buf);
 
 	if (ret)
-		dev_err(&client->dev, "Error writing %d bytes to 0x%04x: %d\n",
+		dev_err(dev, "Error writing %d bytes to 0x%04x: %d\n",
 			len, reg, ret);
 	return ret;
 }
 
-int goodix_i2c_write_u8(struct i2c_client *client, u16 reg, u8 value)
+int goodix_i2c_write_u8(struct device *dev, unsigned short addr,
+		struct i2c_adapter *adapter,
+		u16 reg, u8 value)
 {
-	return goodix_i2c_write(client, reg, &value, sizeof(value));
+	return goodix_i2c_write(dev, addr, adapter, reg, &value, sizeof(value));
 }
 
 static const struct goodix_chip_data *goodix_get_chip_data(const char *id)
@@ -270,7 +276,8 @@ static int goodix_ts_read_input_report(struct goodix_ts_data *ts, u8 *data)
 	 */
 	max_timeout = jiffies + msecs_to_jiffies(GOODIX_BUFFER_STATUS_TIMEOUT);
 	do {
-		error = goodix_i2c_read(ts->client, addr, data,
+		error = goodix_i2c_read(&ts->client->dev, ts->client->addr,
+					ts->client->adapter, addr, data,
 					header_contact_keycode_size);
 		if (error)
 			return error;
@@ -281,7 +288,9 @@ static int goodix_ts_read_input_report(struct goodix_ts_data *ts, u8 *data)
 				return -EPROTO;
 
 			if (touch_num > 1) {
-				error = goodix_i2c_read(ts->client,
+				error = goodix_i2c_read(&ts->client->dev,
+						ts->client->addr,
+						ts->client->adapter,
 						addr, data,
 						ts->contact_size *
 							(touch_num - 1) +
@@ -512,7 +521,8 @@ static irqreturn_t goodix_ts_irq_handler(int irq, void *dev_id)
 	struct goodix_ts_data *ts = dev_id;
 
 	goodix_process_events(ts);
-	goodix_i2c_write_u8(ts->client, GOODIX_READ_COOR_ADDR, 0);
+	goodix_i2c_write_u8(&ts->client->dev, ts->client->addr,
+		ts->client->adapter, GOODIX_READ_COOR_ADDR, 0);
 
 	return IRQ_HANDLED;
 }
@@ -636,7 +646,8 @@ int goodix_send_cfg(struct goodix_ts_data *ts, const u8 *cfg, int len)
 	if (error)
 		return error;
 
-	error = goodix_i2c_write(ts->client, ts->chip->config_addr, cfg, len);
+	error = goodix_i2c_write(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter, ts->chip->config_addr, cfg, len);
 	if (error)
 		return error;
 
@@ -1050,7 +1061,8 @@ static void goodix_read_config(struct goodix_ts_data *ts)
 	 * at this point and the controller itself does not have it yet!
 	 */
 	if (!ts->firmware_name) {
-		error = goodix_i2c_read(ts->client, ts->chip->config_addr,
+		error = goodix_i2c_read(&ts->client->dev, ts->dev_cfg_addr,
+					ts->client->adapter, ts->chip->config_addr,
 					ts->config, ts->chip->config_len);
 		if (error) {
 			ts->int_trigger_type = GOODIX_INT_TRIGGER;
@@ -1083,7 +1095,8 @@ static int goodix_read_version(struct goodix_ts_data *ts)
 	u8 buf[6];
 	char id_str[GOODIX_ID_MAX_LEN + 1];
 
-	error = goodix_i2c_read(ts->client, GOODIX_REG_ID, buf, sizeof(buf));
+	error = goodix_i2c_read(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter, GOODIX_REG_ID, buf, sizeof(buf));
 	if (error)
 		return error;
 
@@ -1104,14 +1117,16 @@ static int goodix_read_version(struct goodix_ts_data *ts)
  *
  * @client: the i2c client
  */
-static int goodix_i2c_test(struct i2c_client *client)
+static int goodix_i2c_test(struct device *dev, unsigned short addr,
+		struct i2c_adapter *adapter)
 {
 	int retry = 0;
 	int error;
 	u8 test;
 
 	while (retry++ < 2) {
-		error = goodix_i2c_read(client, GOODIX_REG_ID, &test, 1);
+		error = goodix_i2c_read(dev, addr, adapter,
+					GOODIX_REG_ID, &test, 1);
 		if (!error)
 			return 0;
 
@@ -1145,9 +1160,10 @@ static int goodix_configure_dev(struct goodix_ts_data *ts)
 		return -ENOMEM;
 	}
 
-	strscpy(ts->name, "Goodix Capacitive TouchScreen ", GOODIX_NAME_MAX_LEN);
-	strlcat(ts->name, ts->client->name, GOODIX_NAME_MAX_LEN);
-	ts->input_dev->name = ts->name;
+	strscpy(ts->dev_display_name,
+			"Goodix Capacitive TouchScreen ", GOODIX_NAME_MAX_LEN);
+	strlcat(ts->dev_display_name, ts->client->name, GOODIX_NAME_MAX_LEN);
+	ts->input_dev->name = ts->dev_display_name;
 	ts->input_dev->phys = "input/ts";
 	ts->input_dev->id.bustype = BUS_I2C;
 	ts->input_dev->id.vendor = 0x0416;
@@ -1310,7 +1326,6 @@ static int goodix_ts_probe(struct i2c_client *client)
 	struct goodix_ts_data *ts;
 	const char *cfg_name;
 	int error;
-	unsigned short addr = client->addr;
 
 	dev_info(&client->dev, "I2C Address: 0x%02x, Name: %s\n",
 		client->addr,
@@ -1329,6 +1344,11 @@ static int goodix_ts_probe(struct i2c_client *client)
 	i2c_set_clientdata(client, ts);
 	init_completion(&ts->firmware_loading_complete);
 	ts->contact_size = GOODIX_CONTACT_SIZE;
+
+	if (client->addr == 0x1)
+		ts->dev_cfg_addr = 0x14;
+	else
+		ts->dev_cfg_addr = client->addr;
 
 	error = goodix_get_gpio_config(ts);
 	if (error)
@@ -1357,9 +1377,6 @@ static int goodix_ts_probe(struct i2c_client *client)
 	if (error)
 		return error;
 
-	if (client->addr == 1)
-		client->addr = 0x14;
-
 reset:
 	if (ts->reset_controller_at_probe) {
 		/* reset the controller */
@@ -1368,7 +1385,8 @@ reset:
 			return error;
 	}
 
-	error = goodix_i2c_test(client);
+	error = goodix_i2c_test(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter);
 	if (error) {
 		if (!ts->reset_controller_at_probe &&
 		    ts->irq_pin_access_method != IRQ_PIN_ACCESS_NONE) {
@@ -1417,8 +1435,6 @@ reset:
 			return error;
 	}
 
-	client->addr = addr;
-
 	return 0;
 }
 
@@ -1460,8 +1476,9 @@ static int goodix_suspend(struct device *dev)
 
 	usleep_range(5000, 6000);
 
-	error = goodix_i2c_write_u8(ts->client, GOODIX_REG_COMMAND,
-				    GOODIX_CMD_SCREEN_OFF);
+	error = goodix_i2c_write_u8(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter, GOODIX_REG_COMMAND,
+				GOODIX_CMD_SCREEN_OFF);
 	if (error) {
 		goodix_irq_direction_input(ts);
 		goodix_request_irq(ts);
@@ -1503,7 +1520,9 @@ static int goodix_resume(struct device *dev)
 	if (error)
 		return error;
 
-	error = goodix_i2c_read(ts->client, ts->chip->config_addr,
+	error = goodix_i2c_read(&ts->client->dev, ts->dev_cfg_addr,
+				ts->client->adapter,
+				ts->chip->config_addr,
 				&config_ver, 1);
 	if (!error && config_ver != ts->config[0])
 		dev_info(dev, "Config version mismatch %d != %d, resetting controller\n",

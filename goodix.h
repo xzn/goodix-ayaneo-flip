@@ -103,14 +103,18 @@ struct goodix_ts_data {
 	u8 config[GOODIX_CONFIG_MAX_LENGTH];
 	unsigned short keymap[GOODIX_MAX_KEYS];
 	u8 main_clk[GOODIX_MAIN_CLK_LEN];
-	char name[GOODIX_NAME_MAX_LEN];
+	char dev_display_name[GOODIX_NAME_MAX_LEN];
+	unsigned short dev_cfg_addr;
 	int bak_ref_len;
 	u8 *bak_ref;
 };
 
-int goodix_i2c_read(struct i2c_client *client, u16 reg, u8 *buf, int len);
-int goodix_i2c_write(struct i2c_client *client, u16 reg, const u8 *buf, int len);
-int goodix_i2c_write_u8(struct i2c_client *client, u16 reg, u8 value);
+int goodix_i2c_read(struct device *dev, unsigned short addr,
+	struct i2c_adapter *adapter, u16 reg, u8 *buf, int len);
+int goodix_i2c_write(struct device *dev, unsigned short addr,
+	struct i2c_adapter *adapter, u16 reg, const u8 *buf, int len);
+int goodix_i2c_write_u8(struct device *dev, unsigned short addr,
+	struct i2c_adapter *adapter, u16 reg, u8 value);
 int goodix_send_cfg(struct goodix_ts_data *ts, const u8 *cfg, int len);
 int goodix_int_sync(struct goodix_ts_data *ts);
 int goodix_reset_no_int_sync(struct goodix_ts_data *ts);
