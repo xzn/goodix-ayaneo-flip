@@ -1308,6 +1308,7 @@ static int goodix_ts_probe(struct i2c_client *client)
 	struct goodix_ts_data *ts;
 	const char *cfg_name;
 	int error;
+	unsigned short addr = client->addr;
 
 	dev_info(&client->dev, "I2C Address: 0x%02x, Name: %s\n",
 		client->addr,
@@ -1353,6 +1354,9 @@ static int goodix_ts_probe(struct i2c_client *client)
 					 goodix_disable_regulators, ts);
 	if (error)
 		return error;
+
+	if (client->addr == 1)
+		client->addr = 0x14;
 
 reset:
 	if (ts->reset_controller_at_probe) {
@@ -1405,13 +1409,13 @@ reset:
 				error);
 			return error;
 		}
-
-		return 0;
 	} else {
 		error = goodix_configure_dev(ts);
 		if (error)
 			return error;
 	}
+
+	client->addr = addr;
 
 	return 0;
 }
