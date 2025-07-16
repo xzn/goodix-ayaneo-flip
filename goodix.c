@@ -288,7 +288,7 @@ static int goodix_ts_read_input_report(struct goodix_ts_data *ts, u8 *data)
 					return error;
 			}
 
-			if (data[0] & GOODIX_BUFFER_STATUS_READY && 
+			if (data[0] & GOODIX_BUFFER_STATUS_READY &&
 			    (data[0] & 0x0f) == touch_num) {
 				return touch_num;
 			}
@@ -638,7 +638,7 @@ int goodix_send_cfg(struct goodix_ts_data *ts, const u8 *cfg, int len)
 	if (error)
 		return error;
 
-	dev_dbg(&ts->client->dev, "Config sent successfully.");
+	dev_info(&ts->client->dev, "Config sent successfully.");
 
 	/* Let the firmware reconfigure itself, so sleep for 10ms */
 	usleep_range(10000, 11000);
@@ -1177,7 +1177,10 @@ retry_read_config:
 	/* Try overriding touchscreen parameters via device properties */
 	touchscreen_parse_properties(ts->input_dev, true, &ts->prop);
 
-	if (!ts->prop.max_x || !ts->prop.max_y || !ts->max_touch_num) {
+	if (!ts->prop.max_x || !ts->prop.max_y || !ts->max_touch_num ||
+	    ts->prop.max_x > GOODIX_MAX_WIDTH - 1 ||
+	    ts->prop.max_y > GOODIX_MAX_HEIGHT - 1 ||
+	    ts->max_touch_num > GOODIX_MAX_CONTACTS) {
 		if (!ts->reset_controller_at_probe &&
 		    ts->irq_pin_access_method != IRQ_PIN_ACCESS_NONE) {
 			dev_info(&ts->client->dev, "Config not set, resetting controller\n");
@@ -1193,23 +1196,27 @@ retry_read_config:
 			ts->prop.max_x, ts->prop.max_y, ts->max_touch_num);
 		ts->prop.max_x = GOODIX_MAX_WIDTH - 1;
 		ts->prop.max_y = GOODIX_MAX_HEIGHT - 1;
-		ts->max_touch_num = GOODIX_MAX_CONTACTS;
 		input_abs_set_max(ts->input_dev,
 				  ABS_MT_POSITION_X, ts->prop.max_x);
 		input_abs_set_max(ts->input_dev,
 				  ABS_MT_POSITION_Y, ts->prop.max_y);
 	}
 
+	ts->max_touch_num = GOODIX_MAX_CONTACTS;
+	dev_info(&ts->client->dev,
+		"Config (%d, %d, %d)\n",
+		ts->prop.max_x, ts->prop.max_y, ts->max_touch_num);
+
 	if (dmi_check_system(nine_bytes_report)) {
 		ts->contact_size = 9;
 
-		dev_dbg(&ts->client->dev,
+		dev_info(&ts->client->dev,
 			"Non-standard 9-bytes report format quirk\n");
 	}
 
 	if (dmi_check_system(inverted_x_screen)) {
 		ts->prop.invert_x = true;
-		dev_dbg(&ts->client->dev,
+		dev_info(&ts->client->dev,
 			"Applying 'inverted x screen' quirk\n");
 	}
 
@@ -1300,7 +1307,9 @@ static int goodix_ts_probe(struct i2c_client *client)
 	const char *cfg_name;
 	int error;
 
-	dev_dbg(&client->dev, "I2C Address: 0x%02x\n", client->addr);
+	dev_info(&client->dev, "I2C Address: 0x%02x, Name: %s\n",
+		client->addr,
+		client->name);
 
 	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C)) {
 		dev_err(&client->dev, "I2C check functionality failed.\n");
