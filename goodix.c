@@ -1145,7 +1145,9 @@ static int goodix_configure_dev(struct goodix_ts_data *ts)
 		return -ENOMEM;
 	}
 
-	ts->input_dev->name = "Goodix Capacitive TouchScreen";
+	strscpy(ts->name, "Goodix Capacitive TouchScreen ", GOODIX_NAME_MAX_LEN);
+	strlcat(ts->name, ts->client->name, GOODIX_NAME_MAX_LEN);
+	ts->input_dev->name = ts->name;
 	ts->input_dev->phys = "input/ts";
 	ts->input_dev->id.bustype = BUS_I2C;
 	ts->input_dev->id.vendor = 0x0416;

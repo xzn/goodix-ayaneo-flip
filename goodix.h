@@ -56,6 +56,7 @@
 #define GOODIX_ID_MAX_LEN			4
 #define GOODIX_CONFIG_MAX_LENGTH		240
 #define GOODIX_MAX_KEYS				7
+#define GOODIX_NAME_MAX_LEN			63
 
 enum goodix_irq_pin_access_method {
 	IRQ_PIN_ACCESS_NONE,
@@ -102,6 +103,7 @@ struct goodix_ts_data {
 	u8 config[GOODIX_CONFIG_MAX_LENGTH];
 	unsigned short keymap[GOODIX_MAX_KEYS];
 	u8 main_clk[GOODIX_MAIN_CLK_LEN];
+	char name[GOODIX_NAME_MAX_LEN];
 	int bak_ref_len;
 	u8 *bak_ref;
 };
