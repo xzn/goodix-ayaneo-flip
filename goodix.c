@@ -30,6 +30,8 @@
 
 #define GOODIX_MAX_HEIGHT		4096
 #define GOODIX_MAX_WIDTH		4096
+#define GOODIX_DEFAULT_HEIGHT		1920
+#define GOODIX_DEFAULT_WIDTH		1200
 #define GOODIX_INT_TRIGGER		1
 #define GOODIX_CONTACT_SIZE		8
 #define GOODIX_MAX_CONTACT_SIZE		9
@@ -1194,8 +1196,8 @@ retry_read_config:
 		dev_err(&ts->client->dev,
 			"Invalid config (%d, %d, %d), using defaults\n",
 			ts->prop.max_x, ts->prop.max_y, ts->max_touch_num);
-		ts->prop.max_x = GOODIX_MAX_WIDTH - 1;
-		ts->prop.max_y = GOODIX_MAX_HEIGHT - 1;
+		ts->prop.max_x = GOODIX_DEFAULT_WIDTH - 1;
+		ts->prop.max_y = GOODIX_DEFAULT_HEIGHT - 1;
 		input_abs_set_max(ts->input_dev,
 				  ABS_MT_POSITION_X, ts->prop.max_x);
 		input_abs_set_max(ts->input_dev,
