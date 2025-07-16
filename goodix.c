@@ -288,7 +288,10 @@ static int goodix_ts_read_input_report(struct goodix_ts_data *ts, u8 *data)
 					return error;
 			}
 
-			return touch_num;
+			if (data[0] & GOODIX_BUFFER_STATUS_READY && 
+			    (data[0] & 0x0f) == touch_num) {
+				return touch_num;
+			}
 		}
 
 		if (data[0] == 0 && ts->firmware_name) {
