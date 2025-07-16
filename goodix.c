@@ -279,12 +279,11 @@ static int goodix_ts_read_input_report(struct goodix_ts_data *ts, u8 *data)
 				return -EPROTO;
 
 			if (touch_num > 1) {
-				addr += header_contact_keycode_size;
-				data += header_contact_keycode_size;
 				error = goodix_i2c_read(ts->client,
 						addr, data,
 						ts->contact_size *
-							(touch_num - 1));
+							(touch_num - 1) +
+							header_contact_keycode_size);
 				if (error)
 					return error;
 			}
@@ -1519,6 +1518,7 @@ MODULE_DEVICE_TABLE(i2c, goodix_ts_id);
 static const struct acpi_device_id goodix_acpi_match[] = {
 	{ "GDIX1001", 0 },
 	{ "GDIX1002", 0 },
+	{ "GDIX1003", 0 },
 	{ "GDX9110", 0 },
 	{ }
 };
