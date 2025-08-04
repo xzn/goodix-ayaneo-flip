@@ -44,7 +44,8 @@
 
 #define GOODIX_BUFFER_STATUS_READY	BIT(7)
 #define GOODIX_HAVE_KEY			BIT(4)
-#define GOODIX_BUFFER_STATUS_TIMEOUT	20
+/* #define GOODIX_BUFFER_STATUS_TIMEOUT	20 */
+#define GOODIX_BUFFER_STATUS_TIMEOUT	40
 
 #define RESOLUTION_LOC		1
 #define MAX_CONTACTS_LOC	5
@@ -297,6 +298,8 @@ static int goodix_ts_read_input_report(struct goodix_ts_data *ts, u8 *data)
 							header_contact_keycode_size);
 				if (error)
 					return error;
+			} else {
+				return touch_num;
 			}
 
 			if (data[0] & GOODIX_BUFFER_STATUS_READY &&
@@ -317,7 +320,8 @@ static int goodix_ts_read_input_report(struct goodix_ts_data *ts, u8 *data)
 	 * The Goodix panel will send spurious interrupts after a
 	 * 'finger up' event, which will always cause a timeout.
 	 */
-	return -ENOMSG;
+	/* return -ENOMSG; */
+	return 0;
 }
 
 static int goodix_create_pen_input(struct goodix_ts_data *ts)
